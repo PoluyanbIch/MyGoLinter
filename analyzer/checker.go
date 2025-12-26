@@ -1,6 +1,7 @@
 package analyzer
 
 import (
+	"fmt"
 	"go/ast"
 	"strings"
 
@@ -20,7 +21,23 @@ func run(pass *analysis.Pass) (any, error) {
 				}
 
 				if isSnakeCase(node.Name.Name) {
-					pass.Reportf(node.Name.Pos(), "fn %s is in snake case", node.Name.Name)
+					newName := toCamelCase(node.Name.Name)
+					pass.Report(analysis.Diagnostic{
+						Pos:     node.Name.Pos(),
+						End:     node.Name.End(),
+						Message: fmt.Sprintf("fn %s is in snake case", node.Name.Name),
+						SuggestedFixes: []analysis.SuggestedFix{
+							{
+								TextEdits: []analysis.TextEdit{
+									{
+										Pos:     node.Name.Pos(),
+										End:     node.Name.End(),
+										NewText: []byte(newName),
+									},
+								},
+							},
+						},
+					})
 				}
 			case *ast.ValueSpec:
 				for _, ident := range node.Names {
@@ -44,6 +61,17 @@ func run(pass *analysis.Pass) (any, error) {
 		})
 	}
 	return nil, nil
+}
+
+func toCamelCase(s string) string {
+	parts := strings.Split(s, "_")
+	for i, part := range parts {
+		if i == 0 {
+			continue
+		}
+		parts[i] = strings.ToUpper(part[:1]) + part[1:]
+	}
+	return strings.Join(parts, "")
 }
 
 func checkVarName(pass *analysis.Pass, ident *ast.Ident) {
